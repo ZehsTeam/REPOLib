@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using HarmonyLib;
@@ -24,9 +26,12 @@ internal static class FontAssetMaterialPatch
 
     private static readonly Regex _duplicateSuffixRegex = new(@"\s+(\d+|\(\d+\))$");
 
-    internal static HashSet<Object>? BeginLegacyBundle(string path, AssetBundle bundle)
+    private const int MaxWalkDepth = 16;
+    private static readonly Dictionary<Type, FieldInfo[]> _referenceFields = [];
+
+    internal static bool IsLegacyBundle(string path, AssetBundle bundle)
     {
-        if (bundle.isStreamedSceneAssetBundle) return null;
+        if (bundle.isStreamedSceneAssetBundle) return false;
 
         string? unityVersion = ReadBundleUnityVersion(path);
 
@@ -35,28 +40,151 @@ internal static class FontAssetMaterialPatch
             Logger.LogInfo($"Bundle \"{Path.GetFileName(path)}\" was built with Unity {unityVersion ?? "unknown"}.");
         }
 
-        if (unityVersion == null || !IsLegacyUnityVersion(unityVersion)) return null;
-
-        return [.. GetLoadedTextAssets()];
+        return unityVersion != null && IsLegacyUnityVersion(unityVersion);
     }
 
-    internal static void EndLegacyBundle(string path, AssetBundle bundle, HashSet<Object> snapshot)
+    internal static void RegisterLegacyBundle(string path, AssetBundle bundle)
     {
-        var bundleAssets = GetLoadedTextAssets()
-            .Concat(bundle.LoadAllAssets<TMP_FontAsset>())
-            .Concat(bundle.LoadAllAssets<TMP_SpriteAsset>())
-            .Where(asset => !snapshot.Contains(asset))
-            .ToList();
+        var bundleAssets = new HashSet<Object>();
+        var visited = new HashSet<Object>();
+
+        foreach (var asset in bundle.LoadAllAssets())
+        {
+            CollectTextAssets(asset, bundleAssets, visited, 0);
+        }
 
         _legacyAssets.UnionWith(bundleAssets);
 
         Logger.LogDebug($"Replacing TMP assets in bundle \"{Path.GetFileName(path)}\" with the game's: {(bundleAssets.Count > 0 ? string.Join(", ", bundleAssets.Select(asset => $"\"{asset.name}\"").Distinct()) : "none found")}", extended: true);
     }
 
-    private static IEnumerable<Object> GetLoadedTextAssets()
+    private static void CollectTextAssets(Object? obj, HashSet<Object> assets, HashSet<Object> visited, int depth)
     {
-        return Resources.FindObjectsOfTypeAll<TMP_FontAsset>()
-            .Concat<Object>(Resources.FindObjectsOfTypeAll<TMP_SpriteAsset>());
+        if (obj == null || depth > MaxWalkDepth || !visited.Add(obj)) return;
+
+        switch (obj)
+        {
+            case TMP_FontAsset fontAsset:
+                AddFontAsset(assets, fontAsset);
+                return;
+            case TMP_SpriteAsset spriteAsset:
+                AddSpriteAsset(assets, spriteAsset);
+                return;
+            case GameObject gameObject:
+                // Instantiated objects may have been wired to the game's assets at runtime.
+                if (gameObject.scene.IsValid()) return;
+
+                foreach (var component in gameObject.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    CollectTextAssets(component, assets, visited, depth + 1);
+                }
+                return;
+            case TMP_Text text:
+                AddFontAsset(assets, _fontAssetRef(text));
+                AddSpriteAsset(assets, text.spriteAsset);
+                return;
+            case Component component:
+                if (component.gameObject.scene.IsValid()) return;
+                if (component is MonoBehaviour) WalkFields(component, assets, visited, depth);
+                CollectTextAssets(component.gameObject, assets, visited, depth + 1);
+                return;
+            case ScriptableObject:
+                WalkFields(obj, assets, visited, depth);
+                return;
+        }
+    }
+
+    private static void WalkFields(object obj, HashSet<Object> assets, HashSet<Object> visited, int depth)
+    {
+        if (depth > MaxWalkDepth) return;
+
+        foreach (var field in GetReferenceFields(obj.GetType()))
+        {
+            object? value;
+            try
+            {
+                value = field.GetValue(obj);
+            }
+            catch
+            {
+                continue;
+            }
+
+            WalkValue(value, assets, visited, depth + 1);
+        }
+    }
+
+    private static void WalkValue(object? value, HashSet<Object> assets, HashSet<Object> visited, int depth)
+    {
+        switch (value)
+        {
+            case null:
+            case string:
+                return;
+            case Object unityObject:
+                CollectTextAssets(unityObject, assets, visited, depth);
+                return;
+            case IList list:
+                foreach (var element in list)
+                {
+                    WalkValue(element, assets, visited, depth);
+                }
+                return;
+            default:
+                // Serializable class/struct nested inside the asset.
+                WalkFields(value, assets, visited, depth);
+                return;
+        }
+    }
+
+    private static FieldInfo[] GetReferenceFields(Type type)
+    {
+        if (_referenceFields.TryGetValue(type, out var cached)) return cached;
+
+        var fields = new List<FieldInfo>();
+        for (var current = type; current != null && current != typeof(object) && current != typeof(MonoBehaviour) && current != typeof(ScriptableObject); current = current.BaseType)
+        {
+            foreach (var field in current.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            {
+                if (field.IsNotSerialized) continue;
+                if (!field.IsPublic && field.GetCustomAttribute<SerializeField>() == null) continue;
+                if (CanReferenceObjects(field.FieldType)) fields.Add(field);
+            }
+        }
+
+        cached = fields.ToArray();
+        _referenceFields[type] = cached;
+        return cached;
+    }
+
+    private static bool CanReferenceObjects(Type type)
+    {
+        if (type.IsArray) return CanReferenceObjects(type.GetElementType()!);
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)) return CanReferenceObjects(type.GetGenericArguments()[0]);
+        if (typeof(Object).IsAssignableFrom(type)) return true;
+        if (type.IsPrimitive || type.IsEnum || type == typeof(string)) return false;
+
+        return (type.IsClass || (type.IsValueType && type.Namespace?.StartsWith("UnityEngine") != true)) && type.IsSerializable;
+    }
+
+    private static void AddFontAsset(HashSet<Object> assets, TMP_FontAsset? fontAsset)
+    {
+        if (fontAsset == null || !assets.Add(fontAsset) || fontAsset.fallbackFontAssetTable == null) return;
+
+        foreach (var fallbackFontAsset in fontAsset.fallbackFontAssetTable)
+        {
+            AddFontAsset(assets, fallbackFontAsset);
+        }
+    }
+
+    private static void AddSpriteAsset(HashSet<Object> assets, TMP_SpriteAsset? spriteAsset)
+    {
+        if (spriteAsset == null || !assets.Add(spriteAsset) || spriteAsset.fallbackSpriteAssets == null) return;
+
+        foreach (var fallbackSpriteAsset in spriteAsset.fallbackSpriteAssets)
+        {
+            AddSpriteAsset(assets, fallbackSpriteAsset);
+        }
     }
 
     [HarmonyPatch(typeof(TextMeshPro), "LoadFontAsset")]
@@ -97,8 +225,9 @@ internal static class FontAssetMaterialPatch
 
         if (_gameAssetCache.TryGetValue(cacheKey, out var cached)) return cached as T;
 
+        string resourcePath = typeof(T) == typeof(TMP_SpriteAsset) ? TMP_Settings.defaultSpriteAssetPath : TMP_Settings.defaultFontAssetPath;
         var asset = FindGameAsset(Resources.FindObjectsOfTypeAll<T>(), normalizedName)
-            ?? FindGameAsset(Resources.LoadAll<T>(string.Empty), normalizedName);
+            ?? FindGameAsset(Resources.LoadAll<T>(resourcePath ?? string.Empty), normalizedName);
 
         if (asset != null)
         {

@@ -156,7 +156,7 @@ public static class BundleLoader
             yield break;
         }
 
-        var legacyTextAssetSnapshot = FontAssetMaterialPatch.BeginLegacyBundle(operation.Path, bundle);
+        bool isLegacyBundle = FontAssetMaterialPatch.IsLegacyBundle(operation.Path, bundle);
 
         yield return Localization.RegisterBundleStringTables(bundle);
         yield return PrefabRefResolver.ResolveBundle(bundle);
@@ -173,9 +173,9 @@ public static class BundleLoader
 
         yield return Localization.FixLocalizedAssets();
 
-        if (legacyTextAssetSnapshot != null)
+        if (isLegacyBundle)
         {
-            FontAssetMaterialPatch.EndLegacyBundle(operation.Path, bundle, legacyTextAssetSnapshot);
+            FontAssetMaterialPatch.RegisterLegacyBundle(operation.Path, bundle);
         }
 
         if (ConfigManager.ExtendedLogging.Value)
