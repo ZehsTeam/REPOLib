@@ -267,7 +267,7 @@ internal static class BundleLoaderLoadingText
     {
         var hudCanvas = GameObject.Find("HUD Canvas");
 
-        var buttonText = Object.FindObjectOfType<TMP_Text>();
+        var buttonText = Object.FindFirstObjectByType<TMP_Text>();
         _text = Object.Instantiate(buttonText, hudCanvas.transform);
         _text.gameObject.name = "REPOLibText";
         _text.color = Color.white;
