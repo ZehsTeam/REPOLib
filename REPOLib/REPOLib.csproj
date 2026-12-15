@@ -4,11 +4,11 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
-    
+
     <AssemblyName>$(MSBuildProjectName)</AssemblyName> <!-- PLUGIN_GUID -->
     <Product>$(MSBuildProjectName)</Product>           <!-- PLUGIN_NAME -->
     <!-- <Version/> is handled by MinVer with Git tags -->
-    <MinVerVersionOverride>4.5.1</MinVerVersionOverride> <!-- Manually set version because GitHub builds fail due to missing dependencies (R.E.P.O.GameLibs.Steam package is not updated yet) -->
+    <MinVerVersionOverride>4.5.1</MinVerVersionOverride> <!-- Manually set version because GitHub builds fail due to missing dependencies (R.E.P.O.Modding.GameLibs.Steam package is not updated yet) -->
     <Authors>Zehs</Authors>
     <Description>Library for adding content to R.E.P.O.</Description>
     <PackageTags>R.E.P.O., unity, bepinex, photon-pun, modding</PackageTags>
@@ -18,25 +18,25 @@
     <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
     <RepositoryType>git</RepositoryType>
     <RequireLicenseAcceptance>false</RequireLicenseAcceptance>
-    
+
     <RootNamespace>$(MSBuildProjectName)</RootNamespace>
-    
+
     <IsPackable>true</IsPackable>
     <PackageId>Zehs.$(AssemblyName)</PackageId>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    
+
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
     <!-- See: https://learn.microsoft.com/en-us/dotnet/csharp/nullable-references -->
     <Nullable>enable</Nullable>
-    
+
     <DebugSymbols>true</DebugSymbols>
     <DebugType>embedded</DebugType>
-    
+
     <!-- Trim the project path in debug symbols -->
     <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=./</PathMap>
-    
+
     <RestoreAdditionalProjectSources>
       https://api.nuget.org/v3/index.json;
       https://nuget.bepinex.dev/v3/index.json;
@@ -51,40 +51,39 @@
           <BepInExPluginVersion>$(PlainVersion)</BepInExPluginVersion>
       </PropertyGroup>
   </Target>
-  
+
   <Target Name="ClearReferenceCopyLocalPaths" AfterTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" />
     </ItemGroup>
   </Target>
-  
+
   <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
   </ItemGroup>
-  
+
   <ItemGroup>
     <None Include="$(ProjectDir)../README.md" Pack="true" PackagePath="/" CopyToPluginOutputDirectory="true" />
     <None Include="$(ProjectDir)../icon.png" Pack="true" PackagePath="/" CopyToPluginOutputDirectory="true" />
-    
+
     <None Include="../CHANGELOG.md" Link="CHANGELOG.md" />
   </ItemGroup>
-  
+
   <ItemGroup>
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.2" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="UnityEngine.Modules" Version="6000.3.17" IncludeAssets="compile" PrivateAssets="all" />
-    <!--<PackageReference Include="R.E.P.O.GameLibs.Steam" Version="0.4.4-ngd.0" PrivateAssets="all" />-->
+    <PackageReference Include="UnityEngine.Modules" Version="6000.3.26" IncludeAssets="compile" PrivateAssets="all" />
     <PackageReference Include="Linkoid.Repo.Plugin.Build" Version="0.2.2" PrivateAssets="all" />
   </ItemGroup>
-  
-  <!-- Game References (START) - R.E.P.O.GameLibs.Steam package is not updated yet -->
+
+  <!-- Game References (START) -->
   <PropertyGroup>
     <GameManagedFolder>D:\SteamLibrary\steamapps\common\REPO\REPO_Data\Managed</GameManagedFolder>
   </PropertyGroup>
-  
-  <ItemGroup>
+
+  <ItemGroup Condition="$(CI) != 'true'">
     <Reference Include="Assembly-CSharp"           HintPath="$(GameManagedFolder)\Assembly-CSharp.dll"           PrivateAssets="all" Publicize="true" />
     <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameManagedFolder)\Assembly-CSharp-firstpass.dll" PrivateAssets="all" Publicize="true" />
     <Reference Include="Photon3Unity3D"            HintPath="$(GameManagedFolder)\Photon3Unity3D.dll"            PrivateAssets="all" />
@@ -96,8 +95,12 @@
     <Reference Include="Unity.ResourceManager"     HintPath="$(GameManagedFolder)\Unity.ResourceManager.dll"     PrivateAssets="all" />
     <Reference Include="UnityEngine.UI"            HintPath="$(GameManagedFolder)\UnityEngine.UI.dll"            PrivateAssets="all" />
   </ItemGroup>
+
+  <ItemGroup Condition="$(CI) == 'true'">
+    <PackageReference Include="R.E.P.O.Modding.GameLibs.Steam" Version="*-*" />
+  </ItemGroup>
   <!-- Game References (END) -->
-  
+
   <!-- Default values in case the Directory.Repo.props file doesn't exist -->
   <PropertyGroup>
     <GaleProfileName Condition="'$(GaleProfileName)' == ''">Mod Development</GaleProfileName>
@@ -105,7 +108,7 @@
     <BepInExDirectory Condition="'$(BepInExDirectory)' == ''">$(GaleDataFolder)\repo\profiles\$(GaleProfileName)\BepInEx\</BepInExDirectory>
     <StartArguments Condition="'$(BepInExDirectory)' == ''">--doorstop-enable true --doorstop-target "$(BepInExDirectory)\core\BepInEx.Preloader.dll" --gale-profile "$(GaleProfileName)"</StartArguments>
   </PropertyGroup>
-  
+
   <!-- Validate that DLL is copied tp Gale Zehs-REPOLib plugin folder -->
   <Target Name="ValidateCopiedPlugin" AfterTargets="CopyFilesToPluginOutputDirectory" Condition="$(CI) != 'true'">
     <Message Condition="Exists('$(PluginOutputDirectory)')" Text="Copied build target to '$(PluginOutputDirectory)'." />
