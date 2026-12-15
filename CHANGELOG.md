@@ -1,4 +1,8 @@
-# v4.5.1
+# v4.5.2
+
+- Fixed custom fonts not working properly (#96)
+
+## v4.5.1
 
 - Fixes for R.E.P.O. v0.5.2 (#92 + #94)
 
