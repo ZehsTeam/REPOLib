@@ -156,7 +156,7 @@ public static class BundleLoader
             yield break;
         }
 
-        var legacyTextAssetSnapshot = FontAssetMaterialPatch.BeginLegacyBundle(operation.Path, bundle);
+        bool isLegacyBundle = FontAssetMaterialPatch.IsLegacyBundle(operation.Path, bundle);
 
         yield return Localization.RegisterBundleStringTables(bundle);
         yield return PrefabRefResolver.ResolveBundle(bundle);
@@ -173,9 +173,9 @@ public static class BundleLoader
 
         yield return Localization.FixLocalizedAssets();
 
-        if (legacyTextAssetSnapshot != null)
+        if (isLegacyBundle)
         {
-            FontAssetMaterialPatch.EndLegacyBundle(operation.Path, bundle, legacyTextAssetSnapshot);
+            FontAssetMaterialPatch.RegisterLegacyBundle(operation.Path, bundle);
         }
 
         if (ConfigManager.ExtendedLogging.Value)
@@ -267,7 +267,7 @@ internal static class BundleLoaderLoadingText
     {
         var hudCanvas = GameObject.Find("HUD Canvas");
 
-        var buttonText = Object.FindObjectOfType<TMP_Text>();
+        var buttonText = Object.FindFirstObjectByType<TMP_Text>();
         _text = Object.Instantiate(buttonText, hudCanvas.transform);
         _text.gameObject.name = "REPOLibText";
         _text.color = Color.white;
