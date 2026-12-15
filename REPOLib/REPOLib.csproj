@@ -15,10 +15,10 @@
     <Copyright>Copyright © 2026 Zehs</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/ZehsTeam/REPOLib</RepositoryUrl>
-    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <PackageProjectUrl>https://thunderstore.io/c/repo/p/Zehs/REPOLib/</PackageProjectUrl>
     <RepositoryType>git</RepositoryType>
     <RequireLicenseAcceptance>false</RequireLicenseAcceptance>
-
+    
     <RootNamespace>$(MSBuildProjectName)</RootNamespace>
 
     <IsPackable>true</IsPackable>
