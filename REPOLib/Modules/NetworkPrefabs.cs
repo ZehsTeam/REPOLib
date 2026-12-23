@@ -1,4 +1,5 @@
 ﻿using Photon.Pun;
+using REPOLib.Extensions;
 using REPOLib.Objects;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -22,6 +23,8 @@ public static class NetworkPrefabs
     /// </summary>
     public static IReadOnlyDictionary<string, PrefabRef> PrefabRefs => _prefabRefs;
     private static readonly Dictionary<string, PrefabRef> _prefabRefs = [];
+
+    private static Transform? _inactivePrefabHolderCache;
 
     /// <inheritdoc cref="RegisterNetworkPrefab(string, GameObject)"/>
     public static PrefabRef? RegisterNetworkPrefab(GameObject prefab)
@@ -141,6 +144,24 @@ public static class NetworkPrefabs
         return prefab != null;
     }
 
+    private static Transform GetInactivePrefabHolder()
+    {
+        if (_inactivePrefabHolderCache != null)
+            return _inactivePrefabHolderCache;
+
+        var gameObject = new GameObject($"{MyPluginInfo.PLUGIN_NAME} InactivePrefabHolder")
+        {
+            hideFlags = HideFlags.HideAndDontSave
+        };
+
+        gameObject.SetActive(false);
+
+        Object.DontDestroyOnLoad(gameObject);
+
+        _inactivePrefabHolderCache = gameObject.transform;
+        return _inactivePrefabHolderCache;
+    }
+
     /// <summary>
     /// Spawns a network prefab.
     /// </summary>
@@ -168,9 +189,16 @@ public static class NetworkPrefabs
         {
             return PhotonNetwork.InstantiateRoomObject(prefabRef.ResourcePath, position, rotation, group, data);
         }
-        else
+
+        GameObject gameObject = Object.Instantiate(prefabRef.Prefab, position, rotation, GetInactivePrefabHolder());
+
+        if (gameObject.TryGetComponent(out PhotonView photonView))
         {
-            return Object.Instantiate(prefabRef.Prefab, position, rotation);
+            photonView.SetInstantiationData(data);
         }
+
+        gameObject.transform.SetParent(null, true);
+
+        return gameObject;
     }
 }
