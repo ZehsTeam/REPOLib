@@ -1,4 +1,9 @@
-# v4.5.2
+# v4.5.3
+
+- Set custom instantiation data when spawning network prefabs in singleplayer
+  - See: https://doc.photonengine.com/pun/current/gameplay/instantiation#custom-instantiation-data
+
+## v4.5.2
 
 - Fixed custom fonts not working properly (#96)
 
