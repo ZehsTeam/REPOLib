@@ -4,6 +4,7 @@ using Photon.Realtime;
 using REPOLib.Extensions;
 using Sirenix.Serialization;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -88,6 +89,8 @@ public static class NetworkingEvents
         }
 
         _events.Add(networkedEvent.Id, networkedEvent);
+
+        Logger.LogInfo($"[{nameof(NetworkingEvents)}] Added {networkedEvent}", extended: true);
         return true;
     }
 
@@ -129,14 +132,21 @@ public static class NetworkingEvents
         eventData.Parameters[eventData.SenderKey] = 1;
         eventData.Parameters[eventData.CustomDataKey] = eventContent;
 
-        try
+        IEnumerator RunLate()
         {
-            networkedEvent.EventAction?.Invoke(eventData);
+            yield return null;
+
+            try
+            {
+                networkedEvent.EventAction?.Invoke(eventData);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError($"[{nameof(NetworkingEvents)}] Error in handler for {networkedEvent}: {ex}");
+            }
         }
-        catch (Exception ex)
-        {
-            Logger.LogError($"[{nameof(NetworkingEvents)}] Error in handler for {networkedEvent}: {ex}");
-        }
+
+        CoroutineRunner.Start(RunLate());
     }
 
     private static void OnPhotonEventReceived(EventData eventData)
