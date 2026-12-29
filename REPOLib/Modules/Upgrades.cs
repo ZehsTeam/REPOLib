@@ -93,9 +93,7 @@ public static class Upgrades
     internal static void RaiseUpgradeEvent(string upgradeId, string steamId, int level)
     {
         if (_upgradeEvent == null)
-        {
             return;
-        }
 
         var data = new Hashtable
         {
@@ -104,7 +102,7 @@ public static class Upgrades
             { "Level", level }
         };
 
-        _upgradeEvent.RaiseEvent(data, NetworkingEvents.RaiseOthers, SendOptions.SendReliable);
+        _upgradeEvent.RaiseEvent(data, RaiseEventOptionsPresets.RaiseOthers, SendOptions.SendReliable);
     }
 
     private static void HandleUpgradeEvent(EventData eventData)

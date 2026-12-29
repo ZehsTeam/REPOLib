@@ -1,126 +1,230 @@
 ﻿using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
+using REPOLib.Extensions;
+using Sirenix.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace REPOLib.Modules;
 
-// TODO: Document this.
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
-public static class NetworkingEvents
+
+/// <summary>
+/// <see cref="RaiseEventOptions"/> presets
+/// </summary>
+public static class RaiseEventOptionsPresets
 {
-    public static IReadOnlyList<NetworkedEvent> CustomEvents => _customEvents;
-
-    /// <summary>
-    /// Reserved event codes by Photon and the base game.
-    /// </summary>
-    public static readonly byte[] ReservedEventCodes = [0, 1, 2];
-
-    private static readonly List<NetworkedEvent> _customEvents = [];
-
-    public static readonly RaiseEventOptions RaiseAll = new()
+    public static RaiseEventOptions RaiseAll => new()
     {
         Receivers = ReceiverGroup.All
     };
 
-    public static readonly RaiseEventOptions RaiseOthers = new()
+    public static RaiseEventOptions RaiseOthers => new()
     {
         Receivers = ReceiverGroup.Others
     };
 
-    public static readonly RaiseEventOptions RaiseMasterClient = new()
+    public static RaiseEventOptions RaiseMasterClient => new()
     {
         Receivers = ReceiverGroup.MasterClient
     };
+}
+
+public static class NetworkingEvents
+{
+    // Bytes 200-255 are taken by Photon
+    // Bytes 123, 124, 199 are taken by the base game
+    internal static class EventCodes
+    {
+        public const byte RaiseEvent = 150;
+    }
+
+    [Serializable]
+    internal class CustomDataWrapper
+    {
+        /// <summary>
+        /// <see cref="NetworkedEvent.Id"/>
+        /// </summary>
+        public string EventId = null!;
+        public object? Content;
+    }
+
+    /// <summary>
+    /// Key is <see cref="NetworkedEvent.Id"/>
+    /// </summary>
+    public static IReadOnlyDictionary<string, NetworkedEvent> Events => _events;
+
+    /// <summary>
+    /// Key is <see cref="NetworkedEvent.Id"/>
+    /// </summary>
+    private static readonly Dictionary<string, NetworkedEvent> _events = [];
+
+    private static bool _initialized;
 
     internal static void Initialize()
     {
-        PhotonNetwork.NetworkingClient.EventReceived += OnEvent;
+        if (_initialized) return;
+        _initialized = true;
+
+        PhotonNetwork.NetworkingClient.EventReceived += OnPhotonEventReceived;
 
         Application.quitting += () =>
         {
-            PhotonNetwork.NetworkingClient.EventReceived -= OnEvent;
+            PhotonNetwork.NetworkingClient.EventReceived -= OnPhotonEventReceived;
         };
     }
 
-    internal static void AddCustomEvent(NetworkedEvent networkedEvent)
+    internal static bool AddEvent(NetworkedEvent networkedEvent)
     {
-        if (!_customEvents.Contains(networkedEvent))
+        if (_events.ContainsKey(networkedEvent.Id))
         {
-            _customEvents.Add(networkedEvent);
+            Logger.LogError($"[{nameof(NetworkingEvents)}] Failed to add {networkedEvent}. {nameof(NetworkedEvent)} with the same id is already added.");
+            return false;
+        }
+
+        _events.Add(networkedEvent.Id, networkedEvent);
+        return true;
+    }
+
+    internal static void RaiseEvent(NetworkedEvent networkedEvent, object eventContent, RaiseEventOptions raiseEventOptions, SendOptions sendOptions)
+    {
+        if (!networkedEvent.IsValid)
+        {
+            Logger.LogError($"[{nameof(NetworkingEvents)}] Failed to raise {networkedEvent}. {nameof(NetworkedEvent)} is invalid.");
+            return;
+        }
+
+        if (!SemiFunc.IsMultiplayer())
+        {
+            RaiseEventSingleplayer(networkedEvent, eventContent, raiseEventOptions);
+            return;
+        }
+
+        var customDataWrapper = new CustomDataWrapper
+        {
+            EventId = networkedEvent.Id,
+            Content = eventContent
+        };
+
+        byte[] payload = SerializationUtility.SerializeValue(customDataWrapper, DataFormat.Binary);
+
+        PhotonNetwork.RaiseEvent(EventCodes.RaiseEvent, payload, raiseEventOptions, sendOptions);
+    }
+
+    private static void RaiseEventSingleplayer(NetworkedEvent networkedEvent, object eventContent, RaiseEventOptions raiseEventOptions)
+    {
+        if (raiseEventOptions.Receivers == ReceiverGroup.Others)
+            return;
+
+        var eventData = new EventData
+        {
+            Code = EventCodes.RaiseEvent
+        };
+
+        eventData.Parameters[eventData.SenderKey] = 1;
+        eventData.Parameters[eventData.CustomDataKey] = eventContent;
+
+        try
+        {
+            networkedEvent.EventAction?.Invoke(eventData);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"[{nameof(NetworkingEvents)}] Error in handler for {networkedEvent}: {ex}");
         }
     }
 
-    private static void OnEvent(EventData photonEvent)
+    private static void OnPhotonEventReceived(EventData eventData)
     {
-        NetworkedEvent thisEvent = _customEvents.FirstOrDefault(e => e.EventCode == photonEvent.Code);
+        if (eventData.Code != EventCodes.RaiseEvent)
+            return;
 
-        if (thisEvent == null)
+        if (eventData.CustomData is not byte[] payload)
+            return;
+
+        CustomDataWrapper customDataWrapper;
+
+        try
+        {
+            customDataWrapper = SerializationUtility.DeserializeValue<CustomDataWrapper>(payload, DataFormat.Binary);
+        }
+        catch
         {
             return;
         }
 
-        thisEvent.EventAction?.Invoke(photonEvent);
+        if (!_events.TryGetValue(customDataWrapper.EventId, out NetworkedEvent networkedEvent))
+            return;
+
+        try
+        {
+            var forwarded = eventData.Clone();
+            forwarded.SetCustomData(customDataWrapper.Content);
+
+            networkedEvent.EventAction?.Invoke(forwarded);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"[{nameof(NetworkingEvents)}] Error in handler for {networkedEvent}: {ex}");
+        }
     }
 
-    internal static bool TryGetUniqueEventCode(out byte eventCode)
-    {
-        eventCode = 0;
+    #region Deprecated
+    [Obsolete($"Use {nameof(Events)} instead", true)]
+    public static IReadOnlyList<NetworkedEvent> CustomEvents => [.. _events.Values];
 
-        while (IsEventCodeTaken(eventCode) && eventCode < 200)
-        {
-            eventCode++;
-        }
+    [Obsolete($"This is not used anymore", true)]
+    public static readonly byte[] ReservedEventCodes = [0, 1, 2];
 
-        if (eventCode > 200 || (eventCode == 200 && IsEventCodeTaken(eventCode)))
-        {
-            eventCode = 0;
-            return false;
-        }
+    [Obsolete($"Use {nameof(RaiseEventOptionsPresets)}.{nameof(RaiseEventOptionsPresets.RaiseAll)} instead", true)]
+    public static readonly RaiseEventOptions RaiseAll = RaiseEventOptionsPresets.RaiseAll;
 
-        return true;
-    }
+    [Obsolete($"Use {nameof(RaiseEventOptionsPresets)}.{nameof(RaiseEventOptionsPresets.RaiseOthers)} instead", true)]
+    public static readonly RaiseEventOptions RaiseOthers = RaiseEventOptionsPresets.RaiseOthers;
 
+    [Obsolete($"Use {nameof(RaiseEventOptionsPresets)}.{nameof(RaiseEventOptionsPresets.RaiseMasterClient)} instead", true)]
+    public static readonly RaiseEventOptions RaiseMasterClient = RaiseEventOptionsPresets.RaiseMasterClient;
+
+    [Obsolete($"This is not used anymore", true)]
     public static bool IsEventCodeTaken(byte eventCode)
     {
-        if (ReservedEventCodes.Any(x => x == eventCode))
-        {
-            return true;
-        }
-
-        if (_customEvents.Any(x => x.EventCode == eventCode))
-        {
-            return true;
-        }
-
-        return false;
+        Logger.LogError($"This method is deprecated! {Utilities.GetStackTrace()}");
+        return ReservedEventCodes.Any(x => x == eventCode);
     }
+    #endregion
 }
 
 public class NetworkedEvent
 {
+    public string Id { get; private set; }
     public string Name { get; private set; }
-    public byte EventCode { get; private set; }
     public Action<EventData> EventAction { get; private set; }
 
+    public bool IsValid { get; private set; }
+
+    /// <param name="name">The name must be unique between any other events you create</param>
+    /// <param name="eventAction"></param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public NetworkedEvent(string name, Action<EventData> eventAction)
     {
+        Assembly assembly = Assembly.GetCallingAssembly();
+        string assemblyName = assembly.GetName().Name;
+
+        Id = $"{assemblyName}/{name}";
+
         Name = name;
         EventAction = eventAction;
+        
+        IsValid = NetworkingEvents.AddEvent(this);
 
-        if (NetworkingEvents.TryGetUniqueEventCode(out byte eventCode))
+        if (!IsValid)
         {
-            EventCode = eventCode;
-            NetworkingEvents.AddCustomEvent(this);
-
-            Logger.LogInfo($"Registered NetworkedEvent \"{Name}\" with event code: {EventCode}", extended: true);
-        }
-        else
-        {
-            Logger.LogError($"Failed to register NetworkedEvent \"{Name}\". Could not get unique event code.");
+            throw new Exception($"{nameof(NetworkedEvent)} is invalid");
         }
     }
 
@@ -129,32 +233,16 @@ public class NetworkedEvent
     /// </summary>
     public void RaiseEvent(object eventContent, RaiseEventOptions raiseEventOptions, SendOptions sendOptions)
     {
-        if (SemiFunc.IsMultiplayer())
-        {
-            PhotonNetwork.RaiseEvent(EventCode, eventContent, raiseEventOptions, sendOptions);
-        }
-        else if (raiseEventOptions.Receivers != ReceiverGroup.Others)
-        {
-            RaiseEventSingleplayer(eventContent);
-        }
+        NetworkingEvents.RaiseEvent(this, eventContent, raiseEventOptions, sendOptions);
     }
 
-    private void RaiseEventSingleplayer(object eventContent)
+    public override string ToString()
     {
-        if (SemiFunc.IsMultiplayer())
-        {
-            return;
-        }
-
-        EventData eventData = new EventData
-        {
-            Code = EventCode
-        };
-
-        eventData.Parameters[eventData.CustomDataKey] = eventContent;
-        eventData.Parameters[eventData.SenderKey] = 1;
-
-        EventAction?.Invoke(eventData);
+        return $"{nameof(NetworkedEvent)} \"{Name}\" (Id: \"{Id}\")";
     }
+
+    #region Deprecated
+    [Obsolete($"Per {nameof(NetworkedEvent)} event codes are not used anymore", true)]
+    public byte EventCode { get; private set; }
+    #endregion
 }
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member

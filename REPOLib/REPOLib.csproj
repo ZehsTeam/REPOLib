@@ -77,23 +77,25 @@
     <PackageReference Include="UnityEngine.Modules" Version="6000.3.26" IncludeAssets="compile" PrivateAssets="all" />
     <PackageReference Include="Linkoid.Repo.Plugin.Build" Version="0.2.2" PrivateAssets="all" />
   </ItemGroup>
-
+  
   <!-- Game References (START) -->
   <PropertyGroup>
     <GameManagedFolder>D:\SteamLibrary\steamapps\common\REPO\REPO_Data\Managed</GameManagedFolder>
   </PropertyGroup>
 
   <ItemGroup Condition="$(CI) != 'true'">
-    <Reference Include="Assembly-CSharp"           HintPath="$(GameManagedFolder)\Assembly-CSharp.dll"           PrivateAssets="all" Publicize="true" />
-    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameManagedFolder)\Assembly-CSharp-firstpass.dll" PrivateAssets="all" Publicize="true" />
-    <Reference Include="Photon3Unity3D"            HintPath="$(GameManagedFolder)\Photon3Unity3D.dll"            PrivateAssets="all" />
-    <Reference Include="PhotonRealtime"            HintPath="$(GameManagedFolder)\PhotonRealtime.dll"            PrivateAssets="all" />
-    <Reference Include="PhotonUnityNetworking"     HintPath="$(GameManagedFolder)\PhotonUnityNetworking.dll"     PrivateAssets="all" />
-    <Reference Include="Unity.TextMeshPro"         HintPath="$(GameManagedFolder)\Unity.TextMeshPro.dll"         PrivateAssets="all" />
-    <Reference Include="Unity.Localization"        HintPath="$(GameManagedFolder)\Unity.Localization.dll"        PrivateAssets="all" />
-    <Reference Include="Unity.Addressables"        HintPath="$(GameManagedFolder)\Unity.Addressables.dll"        PrivateAssets="all" />
-    <Reference Include="Unity.ResourceManager"     HintPath="$(GameManagedFolder)\Unity.ResourceManager.dll"     PrivateAssets="all" />
-    <Reference Include="UnityEngine.UI"            HintPath="$(GameManagedFolder)\UnityEngine.UI.dll"            PrivateAssets="all" />
+    <Reference Include="Assembly-CSharp"                  HintPath="$(GameManagedFolder)\Assembly-CSharp.dll"              PrivateAssets="all" Publicize="true" />
+    <Reference Include="Assembly-CSharp-firstpass"        HintPath="$(GameManagedFolder)\Assembly-CSharp-firstpass.dll"    PrivateAssets="all" Publicize="true" />
+    <Reference Include="Photon3Unity3D"                   HintPath="$(GameManagedFolder)\Photon3Unity3D.dll"               PrivateAssets="all" />
+    <Reference Include="PhotonRealtime"                   HintPath="$(GameManagedFolder)\PhotonRealtime.dll"               PrivateAssets="all" />
+    <Reference Include="PhotonUnityNetworking"            HintPath="$(GameManagedFolder)\PhotonUnityNetworking.dll"        PrivateAssets="all" />
+    <Reference Include="Sirenix.Serialization"            HintPath="$(GameManagedFolder)\Sirenix.Serialization.dll"        PrivateAssets="all" />
+    <Reference Include="Sirenix.Serialization.Config.dll" HintPath="$(GameManagedFolder)\Sirenix.Serialization.Config.dll" PrivateAssets="all" />
+    <Reference Include="Unity.TextMeshPro"                HintPath="$(GameManagedFolder)\Unity.TextMeshPro.dll"            PrivateAssets="all" />
+    <Reference Include="Unity.Localization"               HintPath="$(GameManagedFolder)\Unity.Localization.dll"           PrivateAssets="all" />
+    <Reference Include="Unity.Addressables"               HintPath="$(GameManagedFolder)\Unity.Addressables.dll"           PrivateAssets="all" />
+    <Reference Include="Unity.ResourceManager"            HintPath="$(GameManagedFolder)\Unity.ResourceManager.dll"        PrivateAssets="all" />
+    <Reference Include="UnityEngine.UI"                   HintPath="$(GameManagedFolder)\UnityEngine.UI.dll"               PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup Condition="$(CI) == 'true'">
