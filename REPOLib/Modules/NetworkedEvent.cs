@@ -52,7 +52,7 @@ public static class NetworkingEvents
         /// <see cref="NetworkedEvent.Id"/>
         /// </summary>
         public string EventId = null!;
-        public object? Content;
+        public object? CustomData;
     }
 
     /// <summary>
@@ -111,7 +111,7 @@ public static class NetworkingEvents
         var customDataWrapper = new CustomDataWrapper
         {
             EventId = networkedEvent.Id,
-            Content = eventContent
+            CustomData = eventContent
         };
 
         byte[] payload = SerializationUtility.SerializeValue(customDataWrapper, DataFormat.Binary);
@@ -174,7 +174,7 @@ public static class NetworkingEvents
         try
         {
             var forwarded = eventData.Clone();
-            forwarded.SetCustomData(customDataWrapper.Content);
+            forwarded.SetCustomData(customDataWrapper.CustomData);
 
             networkedEvent.EventAction?.Invoke(forwarded);
         }
@@ -217,7 +217,7 @@ public class NetworkedEvent
 
     public bool IsValid { get; private set; }
 
-    /// <param name="name">The name must be unique between any other events you create</param>
+    /// <param name="name">The name must be unique among any other events you create</param>
     /// <param name="eventAction"></param>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public NetworkedEvent(string name, Action<EventData> eventAction)
