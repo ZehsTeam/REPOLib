@@ -38,7 +38,7 @@ public static class RaiseEventOptionsPresets
 
 public static class NetworkingEvents
 {
-    // Bytes 200-255 are taken by Photon
+    // Bytes 0-9 and 200-255 are taken by Photon
     // Bytes 123, 124, 199 are taken by the base game
     internal static class EventCodes
     {
